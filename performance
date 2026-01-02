@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enterprise Analytics Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap');
+        
+        body { 
+            background-color: #09090b; 
+            color: #fafafa; 
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-image: radial-gradient(circle at top right, #1e1b4b 0%, #09090b 40%);
+        }
+
+        .glass-card {
+            background: rgba(24, 24, 27, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid #27272a;
+            border-radius: 1.5rem;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Center wrapper to keep graphs perfectly centered */
+        .chart-center-wrapper {
+            position: relative;
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            min-height: 200px;
+        }
+
+        .loading-spin {
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="p-4 md:p-10 min-h-screen">
+
+    <div class="max-w-7xl mx-auto">
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 gap-4">
+            <div>
+                <h1 class="text-3xl font-extrabold tracking-tight text-white">Project Intelligence</h1>
+                <p class="text-zinc-400">Monitoring performance & accuracy metrics</p>
+            </div>
+            
+            <button id="syncBtn" onclick="simulateSync()" class="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-3 rounded-xl font-semibold transition-all shadow-lg shadow-indigo-500/20 active:scale-95">
+                <svg id="syncIcon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+                <span id="btnText">Sync Backend</span>
+            </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            
+            <div class="glass-card p-6 lg:col-span-1">
+                <h3 class="text-zinc-500 text-sm font-semibold uppercase tracking-wider mb-2 text-center">Overall Performance</h3>
+                <div class="chart-center-wrapper">
+                    <div style="width: 180px; height: 180px;">
+                        <canvas id="performanceChart"></canvas>
+                    </div>
+                    <div class="absolute inset-0 flex items-center justify-center pt-10">
+                        <span id="perfText" class="text-3xl font-extrabold">92%</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass-card p-6 lg:col-span-1">
+                <h3 class="text-zinc-500 text-sm font-semibold uppercase tracking-wider mb-2 text-center">Accuracy Ratio</h3>
+                <div class="chart-center-wrapper px-4">
+                    <div style="width: 160px; height: 160px;">
+                        <canvas id="accuracyChart"></canvas>
+                    </div>
+                </div>
+                <div class="flex justify-around mt-4 border-t border-zinc-800 pt-4">
+                    <div class="text-center">
+                        <p class="text-emerald-500 font-bold" id="correctCount">184</p>
+                        <p class="text-[10px] text-zinc-500">CORRECT</p>
+                    </div>
+                    <div class="text-center">
+                        <p class="text-rose-500 font-bold" id="incorrectCount">16</p>
+                        <p class="text-[10px] text-zinc-500">INCORRECT</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass-card p-6 lg:col-span-2">
+                <h3 class="text-zinc-500 text-sm font-semibold uppercase tracking-wider mb-4">Work Done vs Remaining</h3>
+                <div class="chart-center-wrapper" style="height: 120px;">
+                    <canvas id="workChart"></canvas>
+                </div>
+                <div class="mt-6 flex items-center gap-4">
+                    <div class="flex-1 bg-zinc-800 h-3 rounded-full overflow-hidden">
+                        <div id="workBar" class="bg-indigo-500 h-full transition-all duration-1000" style="width: 70%"></div>
+                    </div>
+                    <span id="workPercentText" class="text-sm font-bold text-indigo-400">70% Complete</span>
+                </div>
+            </div>
+
+            <div class="glass-card p-6 md:col-span-2 lg:col-span-4">
+                <h3 class="text-zinc-500 text-sm font-semibold uppercase tracking-wider mb-4">Presence & Attendance (Last 7 Days)</h3>
+                <div class="h-64">
+                    <canvas id="presenceChart"></canvas>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        let appCharts = {};
+
+        function initDashboard() {
+            const ctxConfig = {
+                perf: document.getElementById('performanceChart').getContext('2d'),
+                acc: document.getElementById('accuracyChart').getContext('2d'),
+                work: document.getElementById('workChart').getContext('2d'),
+                pres: document.getElementById('presenceChart').getContext('2d')
+            };
+
+            Chart.defaults.color = '#71717a';
+            Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
+
+            // 1. Performance Gauge - Circular centered
+            appCharts.performance = new Chart(ctxConfig.perf, {
+                type: 'doughnut',
+                data: {
+                    datasets: [{
+                        data: [92, 8],
+                        backgroundColor: ['#6366f1', '#27272a'],
+                        borderWidth: 0, circumference: 180, rotation: 270, borderRadius: 15
+                    }]
+                },
+                options: { 
+                    cutout: '85%', 
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { tooltip: { enabled: false } } 
+                }
+            });
+
+            // 2. Accuracy Doughnut - Center inside box with padding
+            appCharts.accuracy = new Chart(ctxConfig.acc, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Correct', 'Incorrect'],
+                    datasets: [{
+                        data: [184, 16],
+                        backgroundColor: ['#10b981', '#f43f5e'],
+                        borderWidth: 0, hoverOffset: 8
+                    }]
+                },
+                options: { 
+                    cutout: '75%', 
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    layout: { padding: 5 },
+                    plugins: { legend: { display: false } } 
+                }
+            });
+
+            // 3. Work Done Bar - Circular from both sides
+            appCharts.work = new Chart(ctxConfig.work, {
+                type: 'bar',
+                data: {
+                    labels: ['Progress'],
+                    datasets: [
+                        { label: 'Workdone', data: [70], backgroundColor: '#6366f1', borderRadius: 20 },
+                        { label: 'Remaining', data: [30], backgroundColor: '#3f3f46', borderRadius: 20 }
+                    ]
+                },
+                options: {
+                    indexAxis: 'y',
+                    maintainAspectRatio: false,
+                    responsive: true,
+                    scales: { 
+                        x: { stacked: true, display: false }, 
+                        y: { stacked: true, display: false } 
+                    },
+                    plugins: { legend: { display: false } }
+                }
+            });
+
+            // 4. Presence Line
+            appCharts.presence = new Chart(ctxConfig.pres, {
+                type: 'line',
+                data: {
+                    labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+                    datasets: [{
+                        label: 'Presence %',
+                        data: [85, 92, 88, 95, 89, 98, 91],
+                        borderColor: '#6366f1',
+                        backgroundColor: 'rgba(99, 102, 241, 0.1)',
+                        fill: true, tension: 0.4, pointRadius: 4, borderWidth: 3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { beginAtZero: true, max: 100, grid: { color: '#27272a' } },
+                        x: { grid: { display: false } }
+                    },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        function simulateSync() {
+            const btn = document.getElementById('syncBtn');
+            const icon = document.getElementById('syncIcon');
+            const text = document.getElementById('btnText');
+
+            btn.classList.add('opacity-70', 'cursor-not-allowed');
+            icon.classList.add('loading-spin');
+            text.innerText = "Syncing...";
+
+            setTimeout(() => {
+                const data = {
+                    performance: Math.floor(Math.random() * 30) + 70,
+                    correct: Math.floor(Math.random() * 150) + 50,
+                    incorrect: Math.floor(Math.random() * 40),
+                    workDone: Math.floor(Math.random() * 90) + 10,
+                    presence: Array.from({length: 7}, () => Math.floor(Math.random() * 20) + 80)
+                };
+
+                updateDashboard(data);
+
+                btn.classList.remove('opacity-70', 'cursor-not-allowed');
+                icon.classList.remove('loading-spin');
+                text.innerText = "Sync Backend";
+            }, 1200);
+        }
+
+        function updateDashboard(data) {
+            document.getElementById('perfText').innerText = data.performance + "%";
+            document.getElementById('correctCount').innerText = data.correct;
+            document.getElementById('incorrectCount').innerText = data.incorrect;
+            document.getElementById('workPercentText').innerText = data.workDone + "% Complete";
+            document.getElementById('workBar').style.width = data.workDone + "%";
+
+            appCharts.performance.data.datasets[0].data = [data.performance, 100 - data.performance];
+            appCharts.accuracy.data.datasets[0].data = [data.correct, data.incorrect];
+            appCharts.work.data.datasets[0].data = [data.workDone];
+            appCharts.work.data.datasets[1].data = [100 - data.workDone];
+            appCharts.presence.data.datasets[0].data = data.presence;
+
+            Object.values(appCharts).forEach(chart => chart.update('active'));
+        }
+
+        window.onload = initDashboard;
+    </script>
+</body>
+</html>
